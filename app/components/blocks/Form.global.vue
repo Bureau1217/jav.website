@@ -5,11 +5,22 @@
     <UiDivider variant="thin" />
 
     <UiCard background="var(--color-page-accent)" color="var(--color-page-on-accent)" class="v-block-form">
+      <Transition :css="false" @enter="collapseEnter" @leave="collapseLeave">
       <form
+        v-if="showForm"
         class="v-block-form__inner u-flex u-flex--column u-gap-2xl"
         :data-form-type="block.content.form_type"
         @submit.prevent="onSubmit"
       >
+        <!-- Honeypot anti-spam : invisible et hors tabulation pour les
+             humains, les bots le remplissent (voir server/utils/formGuard.ts). -->
+        <div class="v-block-form__hp" aria-hidden="true">
+          <label>
+            Site web
+            <input v-model="honeypot" type="text" name="website" tabindex="-1" autocomplete="off">
+          </label>
+        </div>
+
         <div class="v-block-form__head u-flex u-flex--align-center u-flex--justify-between u-gap-xl u-flex--wrap">
           <h1 class="v-block-form__card-title">Votre demande</h1>
           <!-- Tag only — both tabs submit the exact same fields below, this
@@ -111,6 +122,21 @@
           </UiButton>
         </div>
       </form>
+      </Transition>
+
+      <Transition :css="false" @enter="collapseEnter" @leave="collapseLeave">
+        <div v-if="!showForm"
+             class="u-flex u-flex--align-center u-flex--justify-center u-gap-xl u-flex--wrap"
+        >
+          <UiButton
+                  class="v-block-form__submit"
+                  @click="openForm"
+          >
+            faire une demande
+          </UiButton>
+        </div>
+      </Transition>
+
     </UiCard>
   </div>
 </template>
@@ -132,6 +158,27 @@ const isInscription = computed(() => props.block.content.form_type === 'inscript
 const registrationType = ref<InscriptionForm_registrationType>('first')
 const deliveryMethod = ref<InscriptionForm_deliveryMethod>('email')
 
+const showForm = ref(false)
+
+// Anti-spam invisible (voir server/utils/formGuard.ts) : un jeton signé est
+// demandé au serveur à l'ouverture du formulaire, et le champ « website »
+// doit rester vide.
+const honeypot = ref('')
+let formToken: string | null = null
+
+async function fetchFormToken() {
+  try {
+    formToken = (await $fetch<{ token: string }>('/api/form/token')).token
+  } catch {
+    formToken = null
+  }
+}
+
+function openForm() {
+  showForm.value = true
+  fetchFormToken()
+}
+
 const EMPTY_FIELDS = { lastname: '', firstname: '', age: null as number | null, phone: '', email: '' }
 const fields = reactive({ ...EMPTY_FIELDS })
 const UNVALIDATED_BASE_TEXT = "Le formulaire n'a pas pu être validé."
@@ -152,6 +199,9 @@ async function onSubmit() {
 
   status.value = 'sending'
 
+  // Si la demande de jeton a échoué à l'ouverture (réseau), on réessaie.
+  if (!formToken) await fetchFormToken()
+
   try {
     const response: { status: string, message?: {
             code:   string
@@ -165,7 +215,9 @@ async function onSubmit() {
       body: {
         registrationType: registrationType.value,
         deliveryMethod: deliveryMethod.value,
-        ...fields
+        ...fields,
+        token: formToken,
+        website: honeypot.value
       }
     })
 
@@ -214,6 +266,15 @@ const introText = computed(() => INTROS[props.block.content.form_type as string]
   @media (max-width: $breakpoint-mobile) {
     padding: var(--spacing-xl);
   }
+}
+
+// Pas de display:none — certains bots l'ignorent justement pour cette raison.
+.v-block-form__hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
 
 .v-block-form__card-title {

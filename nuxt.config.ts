@@ -73,6 +73,10 @@ export default defineNuxtConfig({
     },
     resend: {
       apiKey: ''
-    }
+    },
+    // Secret signant les jetons anti-spam des formulaires
+    // (server/utils/formGuard.ts) — NUXT_FORM_SECRET, une longue chaîne
+    // aléatoire. Vide : dérivé de la clé Resend.
+    formSecret: ''
   }
 })

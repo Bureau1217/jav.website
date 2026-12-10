@@ -18,6 +18,18 @@ const inscriptionSchema = zod.object({
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
+  // Spam : on répond « success » sans rien envoyer, pour que le bot ne sache
+  // pas qu'il a été filtré.
+  const guard = checkFormGuard(body ?? {})
+  if (!guard.ok) {
+    console.warn(`[form/inscription] spam filtré : ${guard.reason}`)
+    return { status: 'success' }
+  }
+  if (containsLink(body.firstname, body.lastname, body.phone)) {
+    console.warn('[form/inscription] spam filtré : lien dans un champ de nom')
+    return { status: 'success' }
+  }
+
   const validatedBody = inscriptionSchema.safeParse(body)
 
   if (validatedBody.error) {
